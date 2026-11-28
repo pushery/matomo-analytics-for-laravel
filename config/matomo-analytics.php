@@ -130,6 +130,10 @@ return [
         'tries' => filter_var(env('MATOMO_QUEUE_TRIES', 5), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1], 'flags' => FILTER_NULL_ON_FAILURE]) ?? 5,
         'backoff' => [30, 120, 300, 900],
         'retry_until_minutes' => filter_var(env('MATOMO_QUEUE_RETRY_UNTIL_MINUTES', 1440), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1], 'flags' => FILTER_NULL_ON_FAILURE]) ?? 1440,
+        // Each queued batch is encrypted with the application key, so the queue, Horizon and failed_jobs
+        // hold no visitor's address, visitor id or user agent in plain text. A worker then needs the same
+        // APP_KEY as the application that tracks.
+        'encrypt_jobs' => env('MATOMO_QUEUE_ENCRYPT_JOBS', true),
     ],
 
     'batch' => [

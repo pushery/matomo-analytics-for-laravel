@@ -4,6 +4,14 @@ All notable changes to `pushery/matomo-analytics-for-laravel` are documented her
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.48.0] - 2026-11-28
+
+### 🔒 Security
+
+- **A queued batch of hits is encrypted.** `SendHitsJob` sets `$shouldBeEncrypted` from `queue.encrypt_jobs` (`MATOMO_QUEUE_ENCRYPT_JOBS`), on by default, so the queue, Horizon and `failed_jobs` hold each hit's address, referrer, visitor id and user agent encrypted with the application key. A spelling that is neither on nor off keeps the encryption on.
+
+  **Upgrade:** a worker decrypts with the `APP_KEY` of the application that tracks, so both share one key. A batch queued before the update runs as it is. `MATOMO_QUEUE_ENCRYPT_JOBS=false` keeps batches readable in the queue.
+
 ## [0.47.0] - 2026-11-27
 
 ### 🔧 Changed
@@ -1910,7 +1918,8 @@ Keep a Changelog's format assumes these definitions; the format was followed and
 half that makes it work was not.
 -->
 
-[Unreleased]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.47.0...HEAD
+[Unreleased]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.48.0...HEAD
+[0.48.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.46.1...v0.47.0
 [0.46.1]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.46.0...v0.46.1
 [0.46.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.45.0...v0.46.0

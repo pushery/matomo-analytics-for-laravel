@@ -52,6 +52,14 @@ final class SendHitsJob implements ShouldQueue
     public int $timeout;
 
     /**
+     * Whether the queue holds this batch encrypted with the application key: in the queue while it
+     * waits, and in `failed_jobs` once it gives up. Laravel reads it when it writes the job. A batch
+     * carries each hit's address, referrer, visitor id and user agent, so `queue.encrypt_jobs` seals
+     * it unless the application switches that off.
+     */
+    public bool $shouldBeEncrypted;
+
+    /**
      * @param  list<array<string, scalar>>  $payloads
      */
     public function __construct(
@@ -59,6 +67,7 @@ final class SendHitsJob implements ShouldQueue
     ) {
         $this->onConnection(Config::nullableString('matomo-analytics.queue.connection'));
         $this->onQueue(Config::string('matomo-analytics.queue.queue', 'matomo'));
+        $this->shouldBeEncrypted = Config::bool('matomo-analytics.queue.encrypt_jobs', true);
         // The same two keys Connection reads, so the bound and the request cannot drift apart.
         $this->timeout = max(1, Config::int('matomo-analytics.timeout', 5))
             + max(1, Config::int('matomo-analytics.resilience.connect_timeout', 2))
