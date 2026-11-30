@@ -102,6 +102,28 @@ trait ResolvesCommonReports
     }
 
     /**
+     * The pages visits began on, one row per page title, flat like {@see entryPageUrls()}.
+     *
+     * @param  array<string, scalar>  $params
+     * @return array<array-key, mixed>|null
+     */
+    public function entryPageTitles(array $params = []): ?array
+    {
+        return $this->get('Actions.getEntryPageTitles', array_merge(['flat' => 1], $params));
+    }
+
+    /**
+     * The pages visits ended on, one row per page title, flat like {@see entryPageUrls()}.
+     *
+     * @param  array<string, scalar>  $params
+     * @return array<array-key, mixed>|null
+     */
+    public function exitPageTitles(array $params = []): ?array
+    {
+        return $this->get('Actions.getExitPageTitles', array_merge(['flat' => 1], $params));
+    }
+
+    /**
      * What visitors searched for and found nothing.
      *
      * @param  array<string, scalar>  $params

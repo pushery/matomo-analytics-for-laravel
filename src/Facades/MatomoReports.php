@@ -24,6 +24,8 @@ use MatomoAnalytics\Testing\MatomoReportsFake;
  * @method static array<array-key, mixed>|null siteSearchKeywords(array<string, scalar> $params = [])
  * @method static array<array-key, mixed>|null entryPageUrls(array<string, scalar> $params = [])
  * @method static array<array-key, mixed>|null exitPageUrls(array<string, scalar> $params = [])
+ * @method static array<array-key, mixed>|null entryPageTitles(array<string, scalar> $params = [])
+ * @method static array<array-key, mixed>|null exitPageTitles(array<string, scalar> $params = [])
  * @method static array<array-key, mixed>|null siteSearchNoResultKeywords(array<string, scalar> $params = [])
  * @method static array<array-key, mixed>|null transitionsForPageUrl(string $pageUrl, array<string, scalar> $params = [])
  * @method static array<array-key, mixed>|null topReferrers(array<string, scalar> $params = [])
