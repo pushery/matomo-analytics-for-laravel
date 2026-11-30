@@ -4,6 +4,14 @@ All notable changes to `pushery/matomo-analytics-for-laravel` are documented her
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.49.0] - 2026-11-30
+
+### ⚠️ Breaking
+
+- **`ReportClient` declares `entryPageTitles()` and `exitPageTitles()`, which read the pages visits began and ended on by their title.** An own implementation of the contract that does not take them from `ResolvesCommonReports` no longer loads until it has both. They ask Matomo for `Actions.getEntryPageTitles` and `Actions.getExitPageTitles`, flat like `entryPageUrls()` and `exitPageUrls()`, so a page comes back as one row, and `['flat' => 0]` asks for the tree. Both are on `ReportClient`, on the `MatomoReports` facade and on the fake.
+
+  **Upgrade:** an own `ReportClient` implementation that does not use `ResolvesCommonReports` adds the two methods. Both shipped implementations use the trait.
+
 ## [0.48.0] - 2026-11-28
 
 ### 🔒 Security
@@ -1918,7 +1926,8 @@ Keep a Changelog's format assumes these definitions; the format was followed and
 half that makes it work was not.
 -->
 
-[Unreleased]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.48.0...HEAD
+[Unreleased]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.49.0...HEAD
+[0.49.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.46.1...v0.47.0
 [0.46.1]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.46.0...v0.46.1
