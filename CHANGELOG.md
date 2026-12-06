@@ -4,6 +4,16 @@ All notable changes to `pushery/matomo-analytics-for-laravel` are documented her
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.50.0] - 2026-12-06
+
+### ✨ Added
+
+- **`matomo:test` says when the daily prune of the dead letters has not run.** It counts the dead letters that failed more than a day past `batch.dead_letter.retention_days`, which a prune that ran would have deleted, and it says when nothing in the scheduler runs `matomo:replay --prune-older-than`. Neither line fails the command, and a retention of `0` asks for neither.
+
+### 📚 Documentation
+
+- **The page on bots and AI crawlers links the line of Signal Desktop that sends `WhatsApp/2`.** Signal renamed the file the link pointed to, and the link answered 404. It now points at `linkPreviewFetch.dom.ts` at the commit that renamed it, on the line that sets the user agent, so the next rename cannot break it.
+
 ## [0.49.0] - 2026-11-30
 
 ### ⚠️ Breaking
@@ -1926,7 +1936,8 @@ Keep a Changelog's format assumes these definitions; the format was followed and
 half that makes it work was not.
 -->
 
-[Unreleased]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.49.0...HEAD
+[Unreleased]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.50.0...HEAD
+[0.50.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.46.1...v0.47.0

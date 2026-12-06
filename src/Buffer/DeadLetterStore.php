@@ -222,6 +222,23 @@ final class DeadLetterStore
         return $deleted;
     }
 
+    /**
+     * Count the dead letters that failed more than the given number of days ago.
+     *
+     * The column and the comparison are those of `pruneOlderThan()`, so a row counted here is
+     * one that prune deletes, and a row without a failure time is counted by neither.
+     */
+    public function countOlderThan(int $days): int
+    {
+        if (! $this->tableExists()) {
+            return 0;
+        }
+
+        return DB::table($this->table())
+            ->where('failed_at', '<', Date::now()->subDays($days))
+            ->count();
+    }
+
     public function purge(): int
     {
         if (! $this->tableExists()) {
