@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MatomoAnalytics\Console;
 
 use Illuminate\Console\Command;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\CachesConfiguration;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Config as ConfigFacade;
@@ -246,6 +247,74 @@ final class TestConnectionCommand extends Command
             $this->warn(sprintf(
                 'Dead letters: %d batch(es) gave up and are parked — inspect them, then `matomo:replay`.',
                 $dead,
+            ));
+        }
+
+        $this->reportDeadLetterRetention($dead);
+    }
+
+    /**
+     * Say when the daily prune of the dead letters is not scheduled, or has not run.
+     *
+     * The provider schedules `matomo:replay --prune-older-than` itself, so the entry is missing
+     * only where the application fills a schedule of its own. A scheduled prune can still never
+     * run, on a server whose scheduler is not started, or fail every night, and the rows it should
+     * have deleted show that. It runs once a day, so a row is overdue a day after its retention
+     * ends, not at that moment.
+     *
+     * Neither line fails the command, for the reason `reportBacklog()` gives. A prune run from a
+     * cron line outside the scheduler is fine; the first line then does not apply.
+     */
+    private function reportDeadLetterRetention(int $dead): void
+    {
+        $days = Config::int('matomo-analytics.batch.dead_letter.retention_days', 30);
+
+        // 0 keeps every dead letter, and the provider schedules no prune for it.
+        if ($days < 1) {
+            return;
+        }
+
+        try {
+            $scheduled = false;
+
+            foreach (App::make(Schedule::class)->events() as $event) {
+                $command = (string) $event->command;
+
+                if (str_contains($command, 'matomo:replay') && str_contains($command, '--prune-older-than')) {
+                    $scheduled = true;
+
+                    break;
+                }
+            }
+
+            if (! $scheduled) {
+                $this->warn(sprintf(
+                    'Nothing in the scheduler runs `matomo:replay --prune-older-than`, so dead letters are kept past the %d days `batch.dead_letter.retention_days` sets.',
+                    $days,
+                ));
+            }
+        } catch (Throwable $e) {
+            $this->warn(OutputFormatter::escape('The scheduler could not be read: '.$this->describe($e)));
+        }
+
+        if ($dead === 0) {
+            return;
+        }
+
+        try {
+            $overdue = App::make(DeadLetterStore::class)->countOlderThan($days + 1);
+        } catch (Throwable $e) {
+            $this->warn(OutputFormatter::escape('Dead letters past their retention could not be counted: '.$this->describe($e)));
+
+            return;
+        }
+
+        if ($overdue > 0) {
+            $this->warn(sprintf(
+                'Dead letters: %d batch(es) failed more than %d days ago, past the %d days `batch.dead_letter.retention_days` sets, so the daily prune has not run.',
+                $overdue,
+                $days + 1,
+                $days,
             ));
         }
     }
