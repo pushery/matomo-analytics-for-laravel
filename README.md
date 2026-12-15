@@ -73,7 +73,10 @@ through one opt-in route.
 Bulk request after the response; `batch` buffers across requests and flushes in
 large batches through a `database`, `redis` or `file` buffer; `sync` sends inline.
 A poison batch is dead-lettered rather than blocking the queue, and
-`matomo:replay` puts it back. A load simulator measures your own throughput.
+`matomo:replay` puts it back. A load simulator measures your own throughput:
+`matomo:load-sim --hits=5000 --driver=database` drives synthetic hits through the buffer
+and the flush, `--batch` sets the Bulk batch size, `--against=fake`, the default,
+discards the sends, and `--against=real` sends them to the configured Matomo.
 
 **Privacy by default.** Cookieless, nothing read from the visitor's device, rotating
 visitor identifiers. `Do-Not-Track` and `Sec-GPC` honored server-side. URL redaction
@@ -82,7 +85,9 @@ addresses in a query and a token in the path of a route, a password-reset or a m
 link, are replaced before a URL reaches your analytics.
 Consent postures for a cookie-based setup, a server-side opt-out cookie, a
 publishable privacy-policy partial, and GDPR erase/export through Matomo's
-PrivacyManager API.
+PrivacyManager API: `matomo:forget "userId==alice@example.com"` erases a data subject's
+data after a confirmation, `--export` exports it instead, `--site=all` searches every
+site rather than the configured one, and `--force` skips the confirmation.
 
 **Bots and AI traffic.** Bots and AI crawlers are excluded by default, from a
 curated list refreshed against the upstream catalog every week, with an optional

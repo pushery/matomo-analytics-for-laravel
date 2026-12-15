@@ -191,7 +191,7 @@ final class MatomoAnalyticsServiceProvider extends ServiceProvider
         $this->registerBladeDirectives();
         $this->registerScheduledFlush();
         $this->registerScheduledDeadLetterPrune();
-        $this->handTheReportsToThePruner();
+        $this->handTheStoresToThePruner();
         $this->registerTerminatingFlush();
 
         if ($this->app->runningInConsole()) {
@@ -343,20 +343,29 @@ final class MatomoAnalyticsServiceProvider extends ServiceProvider
     }
 
     /**
-     * Name the store and the prefix of the reports to the pruner of expired cache keys.
+     * Name the store and the prefix of the reports, and the store of the failure count, to the pruner
+     * of expired cache keys.
      *
      * The reports are cached in the store `reporting.cache.store` names, which can be one beside the
      * default store, and under `reporting.cache.prefix`, which can lie outside `matomo-analytics:`. The
-     * pruner reads that store and that prefix as well, so an expired report goes there as it goes in the
-     * default store. Both are read when the pruner is resolved, by the scheduler or by a host's own call,
-     * so a value the host sets after the boot counts.
+     * count of consecutive failed flushes lives under `matomo-analytics:` in the store
+     * `cache.state_store` names, which can be one beside the default store as well. The pruner reads
+     * both stores and the prefix, so an expired entry goes there as it goes in the default store. All
+     * three are read when the pruner is resolved, by the scheduler or by a host's own call, so a value
+     * the host sets after the boot counts.
      */
-    private function handTheReportsToThePruner(): void
+    private function handTheStoresToThePruner(): void
     {
-        $this->app->when(PruneExpiredCacheKeys::class)->needs('$also')->give(static fn (): array => [[
-            'store' => Config::nullableString('matomo-analytics.reporting.cache.store'),
-            'keys' => [Config::string('matomo-analytics.reporting.cache.prefix', 'matomo-analytics:report').':'],
-        ]]);
+        $this->app->when(PruneExpiredCacheKeys::class)->needs('$also')->give(static fn (): array => [
+            [
+                'store' => Config::nullableString('matomo-analytics.reporting.cache.store'),
+                'keys' => [Config::string('matomo-analytics.reporting.cache.prefix', 'matomo-analytics:report').':'],
+            ],
+            [
+                'store' => Config::nullableString('matomo-analytics.cache.state_store'),
+                'keys' => ['matomo-analytics:'],
+            ],
+        ]);
     }
 
     /**

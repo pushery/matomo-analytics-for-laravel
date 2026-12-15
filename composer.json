@@ -21,7 +21,7 @@
     "homepage": "https://github.com/pushery/matomo-analytics-for-laravel",
     "authors": [
         {
-            "name": "Pushery",
+            "name": "PUSHERY",
             "homepage": "https://www.pushery.com"
         }
     ],
@@ -79,10 +79,10 @@
         "pestphp/pest-plugin-laravel": "^5.0",
         "pestphp/pest-plugin-phpstan": "5.3.1",
         "pestphp/pest-plugin-rector": "5.0.7",
-        "pestphp/pest-plugin-type-coverage": "^5.1.1",
+        "pestphp/pest-plugin-type-coverage": "^5.1.2",
         "phpstan/phpstan": "2.3.7",
         "phpstan/phpstan-deprecation-rules": "2.0.6",
-        "pushery/sqlens-for-laravel": "^0.39.0",
+        "pushery/sqlens-for-laravel": "^0.40.0",
         "rector/rector": "2.9.2",
         "spaze/phpstan-disallowed-calls": "4.15.1",
         "symfony/yaml": "^7.4.17 || ^8.1.5"
@@ -103,6 +103,18 @@
         "process-timeout": 0,
         "allow-plugins": {
             "pestphp/pest-plugin": true
+        },
+        "policy": {
+            "cooldown": {
+                "period": "7 days",
+                "ignore": {
+                    "pushery/*": "Packages of this vendor are taken on the day they are released.",
+                    "laravel/mcp": "The Laravel AI stack is followed release by release.",
+                    "laravel/ai": "The Laravel AI stack is followed release by release.",
+                    "laravel/boost": "The Laravel AI stack is followed release by release.",
+                    "laravel/roster": "laravel/boost requires releases of it that are younger than the cooldown."
+                }
+            }
         }
     },
     "extra": {

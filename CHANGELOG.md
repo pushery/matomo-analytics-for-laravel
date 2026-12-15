@@ -4,6 +4,41 @@ All notable changes to `pushery/matomo-analytics-for-laravel` are documented her
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.51.0] - 2026-12-15
+
+### ✨ Added
+
+- **The count of failed flushes can live on a cache store of its own.** `cache.state_store` (`MATOMO_STATE_STORE`) names the store that keeps the count of consecutive failed flushes, which decides when `batch` mode dead-letters a stuck batch. `cache:clear` and `optimize:clear` flush only the default store, so on a store of its own the count survives a deploy that runs them. `PruneExpiredCacheKeys` prunes that store as well, and the reliability page says what it must not share with the default store.
+
+  **Upgrade:** nothing to do. While the key is unset, the count stays in the default store, as before.
+
+### 🔧 Changed
+
+- **The AI crawler list follows ai.robots.txt as of 2026-11-30.** It recognizes 44 more crawlers and agents, among them `Claude-Agent`, `MiniMaxAgent`, `Haiku-SearchBot`, `Google-GeminiNotebook`, `GeneralRetrievalBot` and `Linkup-User`, and keeps every entry it had. Three entries of the upstream list are left out. `__usage_ai-training` is a note of that list and names no agent. `forge` and `Twin` are plain words a product name in a human browser's user agent can carry, and the match is a substring.
+
+### 🐛 Fixed
+
+- **After a migration of the package fails on MySQL or MariaDB, the session gets its own lock wait back.** The three seconds a migration bounds it to went back only when a migration ended, and now they go back as well when the next migration starts or the command ends.
+- **The pruner of expired keys deletes only the files a file cache store wrote, finds them under a path that holds `[`, `*` or `?`, and no longer stops when another process deleted a file at the same moment.** A file that stays and cannot be read or deleted stops the prune with an error that names the file.
+- **`TableLookup::qualified()` counts a table as `exists()` does.** A view, a sequence or an index under the name of a table no longer gets that table's schema in front: its name comes back unchanged, as for a table no query finds, so a schema lookup or an `ALTER` meant for the table never reaches another relation.
+
+### 📚 Documentation
+
+- **The README and the Boost skill name every option of `matomo:forget` and `matomo:load-sim`.** Erasing a data subject's data takes `--export`, `--site=all` and `--force`, the load simulation takes `--hits`, `--driver`, `--batch` and `--against=fake` or `--against=real`, and the skill names `--site` of `matomo:annotate` as well.
+- **The pruning paragraph names the counts the pruner leaves behind.** The throttle middleware keeps the counts of the two beacon limiters, `web_vitals.throttle` and `prefetch_beacon.throttle`, under an MD5 of the limiter's name and its key, outside the `matomo-analytics:` prefix, so a database store keeps them after they expire. The reporting overview says so and shows a scheduled query that deletes the expired rows of the cache table, or the store the limiter can move to instead.
+- **The Boost skill names the daily pruning of the cached reports.** On a database, a file or a storage cache store an expired report stays until its key is read again, and the reporting page told a host to schedule `PruneExpiredCacheKeys` there, while the skill left it out.
+- **The configuration reference names every cache store the pruner prunes behind `cache.state_store` and `reporting.cache.store`.** It said that `PruneExpiredCacheKeys` prunes those stores too, without saying which ones it can prune, so a host with a storage store, or a failover store in front of its stores, could not tell. It prunes either store when it is a database, a file or a storage store, and in place of a failover store the stores behind it.
+- **The upgrade guide says that `tracking.gate` is asked last and can only refuse.** It said the gate overrides the built-in rules, while every built-in rule is asked first and the gate turns a hit away only with `false`.
+- **Three pages say what `matomo:replay` does in each mode.** In `batch` mode it puts the hits back into the buffer, in `sync` mode it sends them to Matomo and keeps an entry whose send is refused, and in `queue` mode it dispatches a job; the pages described the first alone.
+- **The `.env` examples of the installation page and the page on Matomo Cloud set `MATOMO_ENABLED=true`**, without which nothing is tracked.
+- **The configuration reference resolves the site id through an invokable class**, which `config:cache` takes and a closure does not. It says that a string of digits names a site as well, names the values a `Connection` holds for the life of a process, and points a site per tenant at `site_id_resolver` rather than at the tracking gate. The Octane guide does the same and names each scoped and each shared binding, `ReportCache` among the scoped ones.
+- **The events page lists `no_consent` among the reasons of `VisitorExcluded`**, and says that only `queue` mode dispatches a job for each request, while `batch` mode leaves the hits to `matomo:flush` or `matomo:work`.
+- **The block of every environment variable sets all of them**, twelve more than it did, from `MATOMO_CONNECT_TIMEOUT` to the three beacon throttles. The table of the configuration blocks names `schedule`, `cache`, `homescreen`, `prefetch_beacon`, `hit_beacon` and the connection settings it left out, and the section on callables names `site_id_resolver` beside `tracking.gate` and `bots.detector`.
+- **The client-side page lists `@matomoPrefetchPageView` and `@matomoHitBeacon` with the switches that govern them**, and says that the redaction installed in the browser covers the tenant labels of `privacy.redact.base_domains` and the secret of a route path as well.
+- **Troubleshooting names the cause of doubled page views**, a page that renders `@matomoScript` while the page-view middleware runs on it. Attaching `matomo.track` to a route `middleware.auto` covers runs it once, and `spa.enabled` counts no full page load twice; both pages said otherwise.
+- **Keeping the tables out of the schema switches the dead-letter store off as well**, because the queued job of `queue` mode writes to it too. The database reference shows both steps.
+- **`matomo:test` is described with every warning it gives**, Redis without persistence, PostgreSQL without timeouts, a host that is not https and a consent setting it does not know. `forget()` returns `local_buffer_searched`, and the testing guide names `exportAll()` and `stubExportIncomplete()`.
+
 ## [0.50.0] - 2026-12-06
 
 ### ✨ Added
@@ -1936,7 +1971,8 @@ Keep a Changelog's format assumes these definitions; the format was followed and
 half that makes it work was not.
 -->
 
-[Unreleased]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.50.0...HEAD
+[Unreleased]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.51.0...HEAD
+[0.51.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.50.0...v0.51.0
 [0.50.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.47.0...v0.48.0
