@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace MatomoAnalytics\Buffer;
 
+use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
+use MatomoAnalytics\Support\Config;
 
 /**
  * A small cross-run counter of consecutive failed flushes, kept in the cache so it
- * survives between scheduled runs. It distinguishes a brief Matomo outage (retry)
+ * survives between scheduled runs: in the store `cache.state_store` names, or in the
+ * default store while it names none. It distinguishes a brief Matomo outage (retry)
  * from a sustained one (eventually dead-letter the stuck batch). Reset on success.
  */
 final class ConsecutiveFailures
@@ -25,7 +28,7 @@ final class ConsecutiveFailures
 
     public function current(): int
     {
-        $value = Cache::get($this->key);
+        $value = $this->repository()->get($this->key);
 
         if (is_int($value)) {
             return $value;
@@ -60,11 +63,11 @@ final class ConsecutiveFailures
         // A day is arbitrary and safe to be arbitrary: `reset()` deletes the key on every
         // success, and a counter that survives a full day of uninterrupted failure has
         // long since tripped `batch.max_attempts`.
-        Cache::add($this->key, 0, Date::now()->addDay());
+        $this->repository()->add($this->key, 0, Date::now()->addDay());
 
         $this->cleared = false;
 
-        $next = Cache::increment($this->key);
+        $next = $this->repository()->increment($this->key);
 
         return is_int($next) ? $next : $this->current();
     }
@@ -99,6 +102,15 @@ final class ConsecutiveFailures
 
         $this->cleared = true;
 
-        Cache::forget($this->key);
+        $this->repository()->forget($this->key);
+    }
+
+    /**
+     * The store that keeps the count: the one `cache.state_store` names, or the default store
+     * while it names none.
+     */
+    private function repository(): Repository
+    {
+        return Cache::store(Config::nullableString('matomo-analytics.cache.state_store'));
     }
 }

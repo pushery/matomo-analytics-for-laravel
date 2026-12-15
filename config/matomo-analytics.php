@@ -168,8 +168,9 @@ return [
         // After this many consecutive failed flushes a stuck batch is moved to the
         // dead-letter queue (transient failures keep retrying until then; a poison
         // HTTP 4xx is dead-lettered at once). Nothing is lost — replay re-queues it.
-        // The consecutive-failure count lives in the cache, so batch mode needs a
-        // persistent (non-array) cache store for this escalation to survive across runs.
+        // The consecutive-failure count lives in the cache store `cache.state_store`
+        // names, or the default store, so batch mode needs a persistent (non-array)
+        // store there for this escalation to survive across runs.
         'max_attempts' => filter_var(env('MATOMO_BATCH_MAX_ATTEMPTS', 25), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1], 'flags' => FILTER_NULL_ON_FAILURE]) ?? 25,
         'dead_letter' => [
             'enabled' => true,
@@ -191,7 +192,7 @@ return [
             //     its original timestamp — and Matomo refuses a `cdt` older than about a
             //     day unless the request carries `token_auth`. Without a token such a hit
             //     is sent without its time and recorded at today's date instead, which
-            //     quietly moves month-old visits into the current report.
+            //     moves month-old visits into the current report without a warning.
             //
             // 30 days is far beyond any realistic diagnosis window and well short of the
             // point where the table becomes a problem. Set it to `0` if you would rather
@@ -199,6 +200,22 @@ return [
             // A negative value keeps the shipped 30 days rather than reading as a retention.
             'retention_days' => filter_var(env('MATOMO_DEAD_LETTER_RETENTION_DAYS', 30), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0], 'flags' => FILTER_NULL_ON_FAILURE]) ?? 30,
         ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | State store
+    |--------------------------------------------------------------------------
+    | The count of consecutive failed flushes, which decides when `batch` mode
+    | dead-letters a stuck batch, lives in the cache store `state_store` names,
+    | or in the default store while it names none. `cache:clear` and
+    | `optimize:clear` flush only the default store, so a store of its own
+    | keeps the count across a deploy that runs them, as long as it shares no
+    | table, Redis database or directory with the default store.
+    */
+
+    'cache' => [
+        'state_store' => env('MATOMO_STATE_STORE'),
     ],
 
     /*

@@ -6,7 +6,7 @@ description: >
   and reading statistics back.
 license: MIT
 metadata:
-  author: pushery
+  author: "PUSHERY"
 ---
 
 # Matomo Analytics for Laravel
@@ -46,7 +46,10 @@ until it is true, whatever else is configured. Host and site id are a second
 belt — with the switch on but either of them missing, tracking is still a no-op.
 So the package stays inert in local and CI environments on its own, and you
 should not add conditionals around it for that. Verify a real connection with
-`php artisan matomo:test`, which names whichever of the three is holding it back.
+`php artisan matomo:test`, which names whichever of the three is holding it back. It also
+reports the backlog, dead letters past their retention, settings the running application
+cannot see, a Redis or PostgreSQL setup that loses or blocks hits, and a token sent over
+plain http.
 
 An application that serves each tenant on a subdomain of its own, such as
 `<slug>.example.test`, names the base domain, so no tenant's name reaches Matomo
@@ -195,6 +198,24 @@ An application that counts each tenant on a site of its own reads that site thro
 sites through the `SitesClient` contract. Take the site id from the tenant, never from
 a request parameter: the token reads every site it was granted.
 
+The reports are cached in the store `reporting.cache.store` names, or the default store.
+A database, a file or a storage cache store deletes an expired report only when its key
+is read again, and the report of a past span is not read again. On these stores, and on
+a failover store that writes to one of them, schedule the pruning once a day, in
+`routes/console.php`:
+
+```php
+use Illuminate\Support\Facades\Schedule;
+use MatomoAnalytics\Support\PruneExpiredCacheKeys;
+
+Schedule::call(PruneExpiredCacheKeys::class)->daily();
+```
+
+It prunes the default store, the store of the rate limiter, the store of the reports and
+the store of the failure count of `batch` mode, each once, and in place of a failover
+store the stores it writes to. On Redis, Memcached and every other store that expires
+entries itself it does nothing.
+
 ### 6. Operate
 
 - `php artisan matomo:replay --list` shows the batches that failed for good and sit in the
@@ -204,12 +225,14 @@ a request parameter: the token reads every site it was granted.
   Reporting API method returns, the quickest check that `MATOMO_TOKEN` reads.
 - `php artisan matomo:annotate "Pricing page relaunched"` puts a note on the reports timeline;
   `--release` marks a deployment with the application's version where `annotations.release`
-  allows it.
+  allows it, and `--site` puts the note on another site than the configured `site_id`.
 - `php artisan matomo:forget "userId==alice@example.com"` erases a data subject's data through
-  Matomo's GDPR tools after a confirmation, and `--export` exports it instead.
+  Matomo's GDPR tools after a confirmation, and `--export` exports it instead; `--site=all`
+  searches every site rather than the configured one, and `--force` skips the confirmation.
 - `php artisan matomo:load-sim --hits=5000 --driver=database` drives synthetic hits through the
-  real buffer and flush and reports the throughput; `--against=fake`, the default, sends nothing
-  to Matomo.
+  real buffer and flush and reports the throughput; `--batch` sets the Bulk batch size,
+  `--against=fake`, the default, sends nothing to Matomo, and `--against=real` sends to the
+  configured Matomo.
 
 ## Testing in the consuming application
 
@@ -255,18 +278,19 @@ follow the same shape.
   category or an action, `goal(0)` or an order without an order id is one Matomo
   would record as another action, so the tracker refuses it and the fake throws;
   skip the call when the value is missing. An empty site search keyword is the one
-  exception: it is a visitor's input, and the tracker skips it quietly.
+  exception: it is a visitor's input, and the tracker skips it without throwing.
 - Do not call the Matomo HTTP API directly alongside this package. Wrap the hit in
   `CustomParameters::for($hit)->param('_rcn', 'newsletter')` and pass it to
   `Matomo::track()`, so the gate, the URL redaction and the delivery mode still
   apply to it.
-- Do not keep the visitor secret, or in `batch` mode the default store, on a store
-  that loses keys: a Redis under any `maxmemory-policy` but `noeviction`, Memcached
+- Do not keep the visitor secret, or in `batch` mode the count of failed flushes, on a
+  store that loses keys: a Redis under any `maxmemory-policy` but `noeviction`, Memcached
   without `-M`, a Redis without `appendonly yes`, or a store a deploy flushes with
   `cache:clear` or `optimize:clear`. A lost secret counts every visitor of the rest of
-  the period a second time, and the default store holds the count of failed flushes, so
-  losing it lets a stuck batch retry longer before it is dead-lettered. A full Redis
-  under `noeviction` refuses writes instead of dropping keys.
+  the period a second time, and a lost count lets a stuck batch retry longer before it
+  is dead-lettered. The count lives in the store `MATOMO_STATE_STORE` names, or in the
+  default store, which `cache:clear` always reaches. A full Redis under `noeviction`
+  refuses writes instead of dropping keys.
 - Do not switch to `sync` to "make tracking reliable". It moves a third-party
   HTTP call into the request path; `queue` and `batch` exist precisely so a slow
   Matomo cannot slow the application.
