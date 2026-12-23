@@ -74,8 +74,7 @@ The other publish tags:
 |---|---|
 | `matomo-analytics-views` | the privacy-policy view, to override it in the application |
 | `matomo-analytics-lang` | the translations, to override them in the application |
-| `matomo-analytics-migrations` | the migrations of the batch buffer and the dead-letter queue, in step 4 |
-| `matomo-analytics` | every group at once, the migrations included |
+| `matomo-analytics` | every group at once |
 
 Every option in `config/matomo-analytics.php` is documented inline.
 
@@ -152,7 +151,7 @@ setting worth thinking about:
 - `batch` — hits buffer across requests in a `database`, `redis`, or `file`
   buffer and flush in large batches via `matomo:flush` or `matomo:work`.
   The `database` driver's migrations are registered automatically, so
-  `php artisan migrate` creates the tables; publish them only to own them, as
+  `php artisan migrate` creates the tables; copy them only to own them, as
   below.
 - `sync` — inline, for tests and low-volume apps.
 
@@ -161,25 +160,18 @@ are swallowed and reported, never rethrown into the request.
 
 To keep the migrations in the application, call
 `\MatomoAnalytics\MatomoAnalyticsServiceProvider::ignoreMigrations()` in the `register`
-method of one of its service providers before its first `php artisan migrate`, then
-publish and run them:
-
-```bash
-php artisan vendor:publish --tag="matomo-analytics-migrations"
-php artisan migrate
-```
-
-Without the call the package goes on registering its own migrations beside the published
-copies, which carry the date they were published, so `php artisan migrate` creates
-`matomo_tracking_buffer` or `matomo_dead_letters` a second time and fails on the table
-that already exists. The `matomo-analytics` tag publishes the migrations with every other
-group, so the same holds for it. Publish them once: a migration a later release adds,
-which its release notes name, is copied from
+method of one of its service providers, copy the files from
 `vendor/pushery/matomo-analytics-for-laravel/database/migrations` into
-`database/migrations`, renamed to start with today's date, never by publishing the tag
-again. Where `php artisan migrate` has already run the migrations from the package, copy the
-files from that directory under their own names instead of publishing them, so the
-`migrations` table recognizes them as run.
+`database/migrations` under their own names, and run `php artisan migrate`. No tag
+publishes them. Where the migrations have already run from the package, the `migrations`
+table recognizes the copies as run.
+
+Without the call the package goes on registering its own migrations beside the copies, and a
+copy under another name makes `php artisan migrate` create `matomo_tracking_buffer` or
+`matomo_dead_letters` a second time and fail on the table that already exists. A migration a
+later release adds, which its release notes name, is copied the same way. An application
+whose copies carry the date of an earlier publish copies it renamed to start with today's
+date, so that it runs after them.
 
 ### 5. Read data back
 

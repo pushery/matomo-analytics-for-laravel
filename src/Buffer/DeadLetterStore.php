@@ -255,7 +255,7 @@ final class DeadLetterStore
      * Whether the dead-letter table is actually there.
      *
      * An installation can suppress the package migrations with `ignoreMigrations()`, or
-     * publish them and never run them. Every read and write here goes through this, so the
+     * copy them and never run the copies. Every read and write here goes through this, so the
      * store behaves like an empty one instead of throwing out of whichever code path
      * happens to touch it first.
      */

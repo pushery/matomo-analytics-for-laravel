@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MatomoAnalytics\Console;
 
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Sleep;
 use MatomoAnalytics\Buffer\BufferFlusher;
 use MatomoAnalytics\Buffer\ConsecutiveFailures;
@@ -43,7 +44,7 @@ final class WorkCommand extends Command
         $maxRuns = $this->intOption('max-runs');
         $maxTime = $this->intOption('max-time');
         $maxMemory = $this->intOption('memory');
-        $start = microtime(true);
+        $start = Date::now();
         $runs = 0;
 
         // Shut down between runs, not in the middle of one. A supervisor restart or a
@@ -103,7 +104,7 @@ final class WorkCommand extends Command
             if ($this->shouldStop
                 || $this->option('once') === true
                 || ($maxRuns > 0 && $runs >= $maxRuns)
-                || ($maxTime > 0 && (microtime(true) - $start) >= $maxTime)
+                || ($maxTime > 0 && $start->diffInSeconds(Date::now()) >= $maxTime)
                 || ($maxMemory > 0 && memory_get_usage(true) >= $maxMemory * 1048576)) {
                 break;
             }

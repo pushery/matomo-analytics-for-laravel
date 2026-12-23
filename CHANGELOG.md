@@ -4,6 +4,18 @@ All notable changes to `pushery/matomo-analytics-for-laravel` are documented her
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.52.0] - 2026-12-23
+
+### ⚠️ Breaking
+
+- **The migrations run from the package, and no tag publishes them.** The tag `matomo-analytics-migrations` is gone, and the umbrella tag `matomo-analytics` publishes the configuration, the views and the translations. `php artisan vendor:publish --tag=matomo-analytics-migrations` reports that there is nothing to publish and writes no file. An application that runs the migrations from the package notices nothing. One that keeps the tables in migrations of its own calls `MatomoAnalyticsServiceProvider::ignoreMigrations()` as before and copies the files from `vendor/pushery/matomo-analytics-for-laravel/database/migrations` under their own names, as the installation page describes.
+
+  **Upgrade:** an application that published the migrations with the tag keeps its copies. It copies each migration a later release adds from `vendor/pushery/matomo-analytics-for-laravel/database/migrations` into `database/migrations`, renamed to start with the current date so that it runs after the copies it has, and runs `php artisan migrate`. A deploy script that publishes the tag can drop the call.
+
+### 🔧 Changed
+
+- **`matomo:work` measures its `--max-time` window on Laravel's clock.** `Sleep::fake(syncWithCarbon: true)`, `travel()` and `freezeTime()` now move the window as they move every other date of the application. A worker on the real clock stops after the same time as before.
+
 ## [0.51.0] - 2026-12-15
 
 ### ✨ Added
@@ -1971,7 +1983,8 @@ Keep a Changelog's format assumes these definitions; the format was followed and
 half that makes it work was not.
 -->
 
-[Unreleased]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.51.0...HEAD
+[Unreleased]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.52.0...HEAD
+[0.52.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.51.0...v0.52.0
 [0.51.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.50.0...v0.51.0
 [0.50.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.48.0...v0.49.0
