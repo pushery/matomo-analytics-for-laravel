@@ -87,8 +87,8 @@ final class MatomoAnalyticsServiceProvider extends ServiceProvider
 
     /**
      * Whether the bundled migrations are registered automatically. Disable with
-     * self::ignoreMigrations() to publish and manage them in the host app instead
-     * (e.g. queue-mode apps that do not use the database batch buffer).
+     * self::ignoreMigrations() to keep the tables in migrations of the host app instead, or
+     * out of its schema (e.g. queue-mode apps that do not use the database batch buffer).
      */
     public static bool $runsMigrations = true;
 
@@ -424,18 +424,13 @@ final class MatomoAnalyticsServiceProvider extends ServiceProvider
         // specific one, so `vendor:publish --tag=matomo-analytics` publishes every
         // resource at once — the tag convention Laravel's official package skeleton
         // establishes.
+        //
+        // The migrations have no group: they run from the package, and a published copy would
+        // run beside the file the package registers. A host that keeps the tables in migrations
+        // of its own calls ignoreMigrations() and copies the files from the package.
         $this->publishes([
             __DIR__.'/../config/matomo-analytics.php' => $this->app->configPath('matomo-analytics.php'),
         ], ['matomo-analytics', 'matomo-analytics-config']);
-
-        // publishesMigrations(), not publishes(): when the host sets
-        // `database.migrations.update_date_on_publish`, the default of Laravel's application
-        // skeleton since 11, it rewrites the bundled 0001_01_01_000000 ordering prefix to the
-        // publish date, so a published migration sorts after the host's own migrations.
-        // Without the setting the files keep their shipped names.
-        $this->publishesMigrations([
-            __DIR__.'/../database/migrations' => $this->app->databasePath('migrations'),
-        ], ['matomo-analytics', 'matomo-analytics-migrations']);
 
         $this->publishes([
             __DIR__.'/../resources/views' => $this->app->resourcePath('views/vendor/matomo-analytics'),
