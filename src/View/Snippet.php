@@ -636,13 +636,18 @@ final readonly class Snippet
 
     /**
      * The URL redaction of {@see UrlRedactor} for the requests matomo.js sends from the browser,
-     * or null when redaction is off or names nothing.
+     * or null when redaction is off or `privacy.redact.keys` names no field.
      *
      * Those requests never pass the server, so `setCustomRequestProcessing` takes each one's
      * query string after the tracker built it and before it is sent. The function decodes the
-     * parameters named in `privacy.redact.keys`, replaces the tenant labels of a host under
-     * `privacy.redact.base_domains`, the secret of a path and the value of every name in
-     * `privacy.redact.query_params` with the server's grammar, and encodes them again.
+     * parameters named in `privacy.redact.keys`, each name read as PHP reads it, redacts their
+     * values with the server's steps and grammar, and encodes them again: the tenant labels of a
+     * host under `privacy.redact.base_domains`, the user and password in front of a host, the
+     * secrets of a path, the value of every name in `privacy.redact.query_params`, and the same in
+     * an address inside a parameter, where its name holds one also together with its value. Every
+     * reader works on the address as it came, and what they find is replaced once, as on the
+     * server. The path patterns are read overlapping matches included.
+     * An empty match moves the search on as any other does, so no pattern can hold it in place.
      * `privacy.redact.patterns` are PCRE and apply on the server only.
      */
     private function redactionCommand(): ?string
@@ -652,30 +657,73 @@ final readonly class Snippet
         }
 
         $redactor = new UrlRedactor;
-        $names = array_values(array_filter(Config::stringList('matomo-analytics.privacy.redact.query_params'), static fn (string $name): bool => $name !== ''));
         $keys = $redactor->keys();
-        $paths = $redactor->pathPatterns();
-        $hosts = $redactor->hostPatterns();
 
-        if (($names === [] && $paths === [] && $hosts === []) || $keys === []) {
+        // With a field to redact there is always something to look for, the user and password in
+        // front of a host at least.
+        if ($keys === []) {
             return null;
         }
+
+        $names = array_values(array_filter(Config::stringList('matomo-analytics.privacy.redact.query_params'), static fn (string $name): bool => $name !== ''));
 
         $process = <<<'JS'
             _paq.push(['setCustomRequestProcessing', (function(names, keys, forms, replacement, paths, hosts){
               var rx = names.length ? new RegExp('([?&#](?:' + names.map(function(n){ return n.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'); }).join('|') + ')' + forms + '=)[^&#]*', 'gi') : null;
-              var px = paths.map(function(p){ return new RegExp(p); });
+              var px = paths.map(function(p){ return new RegExp(p, 'g'); });
               var hx = hosts.map(function(h){ return new RegExp(h, 'i'); });
-              var redact = function(url){
-                hx.forEach(function(h){ url = url.replace(h, function(match, prefix, domain){ return prefix + replacement + domain; }); });
-                px.forEach(function(p){ url = url.replace(p, function(match, prefix){ return prefix + replacement; }); });
-                var start = url.search(/[?#]/);
-                return start < 0 || !rx ? url : url.slice(0, start) + url.slice(start).replace(rx, function(match, key){ return key + replacement; });
+              var patterns = px.concat(hx, new RegExp(__USERINFO__), rx || []);
+              var ascii = /%[0-7][0-9a-f]/gi, encoded = /%(?:2f|3f|23|25[0-9a-f]{2})/i, starts = /^(?:\/|[a-z][a-z0-9+.-]*:\/\/)/i;
+              var holds = function(text){ return read(text, ascii)[0] !== text || starts.test(text); };
+              var read = function(text, escape){
+                var places = [];
+                var out = text.replace(escape, function(code, at){ places.push(at - 2 * places.length); return decodeURIComponent(code); });
+                return [out, function(at){
+                  var low = 0, high = places.length;
+                  while (low < high) { var middle = (low + high) >> 1; if (places[middle] < at) { low = middle + 1; } else { high = middle; } }
+                  return at + 2 * low;
+                }];
               };
+              var spans = function(address, depth){
+                var seen = read(address, /%(?:2[de]|3[0-9]|4[1-9a-f]|5[0-9af]|6[1-9a-f]|7[0-9ae])/gi), found = [], match;
+                patterns.forEach(function(p){
+                  p.lastIndex = p === rx ? (seen[0] + '#').search(/[?#]/) : 0;
+                  while ((match = p.exec(seen[0])) !== null) {
+                    found.push([seen[1](match.index + match[1].length), seen[1](match.index + match[0].length - (match[2] || '').length), depth]);
+                    if (!p.global) { break; }
+                    if (p !== rx) { p.lastIndex = match.index + 1; }
+                  }
+                });
+                var end = (address + '#').search(/[?#]/), values = depth ? [[0, end]] : [], each = /[?&#](?:([^?&#=]*)=)?([^?&#]*)/g;
+                each.lastIndex = end;
+                while ((match = each.exec(address)) !== null) {
+                  var name = match[1] || '', named = name !== '' && holds(name), at = each.lastIndex - match[2].length;
+                  if (named) { values.push([match.index + 1, match.index + 1 + name.length]); }
+                  if (named && match[2]) { values.push([match.index + 1, each.lastIndex]); }
+                  if (match[2]) { values.push([at, each.lastIndex]); }
+                }
+                values.forEach(function(value){
+                  var from = value[0], part = address.slice(from, value[1]);
+                  if (depth === __DEPTH__) { if (encoded.test(part)) { found.push([from, value[1], depth]); } return; }
+                  var inside = read(part, ascii);
+                  if (inside[0] === part && (from === 0 || !starts.test(part))) { return; }
+                  spans(inside[0], depth + 1).forEach(function(r){ found.push([from + inside[1](r[0]), from + inside[1](r[1]), r[2]]); });
+                });
+                return found;
+              };
+              var redact = function(url){
+                var joined = [];
+                spans(url, 0).sort(function(a, b){ return a[0] - b[0]; }).forEach(function(range){
+                  var last = joined[joined.length - 1];
+                  if (last && range[0] <= last[1]) { last[1] = Math.max(last[1], range[1]); last[2] = Math.min(last[2], range[2]); } else { joined.push(range); }
+                });
+                return joined.reduceRight(function(cut, r){ return cut.slice(0, r[0]) + replacement.replace(/%/g, '%' + '25'.repeat(r[2])) + cut.slice(r[1]); }, url);
+              };
+              var field = function(name){ return read(name.replace(/\+/g, ' '), ascii)[0].replace(/^ +/, '').split('[')[0].replace(/[ .]/g, '_'); };
               return function(request){
                 return request.split('&').map(function(pair){
                   var at = pair.indexOf('=');
-                  if (at < 0 || keys.indexOf(pair.slice(0, at)) < 0) { return pair; }
+                  if (at < 0 || keys.indexOf(field(pair.slice(0, at))) < 0) { return pair; }
                   try { return pair.slice(0, at + 1) + encodeURIComponent(redact(decodeURIComponent(pair.slice(at + 1)))); } catch (e) { return pair; }
                 }).join('&');
               };
@@ -687,8 +735,10 @@ final readonly class Snippet
             '__KEYS__' => $this->jsList($keys),
             '__FORMS__' => $this->js(UrlRedactor::ARRAY_FORMS),
             '__REPLACEMENT__' => $this->js(rawurlencode(Config::string('matomo-analytics.privacy.redact.replacement', 'REDACTED'))),
-            '__PATHS__' => $this->jsList($paths),
-            '__HOSTS__' => $this->jsList($hosts),
+            '__USERINFO__' => $this->js(UrlRedactor::USERINFO),
+            '__DEPTH__' => (string) UrlRedactor::DEPTH,
+            '__PATHS__' => $this->jsList($redactor->pathPatterns()),
+            '__HOSTS__' => $this->jsList($redactor->hostPatterns()),
         ]);
     }
 

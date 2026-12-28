@@ -47,6 +47,9 @@ interface ReportClient
     /**
      * Fetch several methods in one HTTP round-trip via API.getBulkRequest.
      *
+     * A request that Matomo 4 could read differently inside that round-trip, such as one with `&`
+     * in a value, is sent on its own instead and costs a call of its own.
+     *
      * @param  list<string|array<string, scalar>>  $requests  method strings, or ['method' => '…', …params]
      * @return list<array<array-key, mixed>|null> one result per request, aligned by index
      */
