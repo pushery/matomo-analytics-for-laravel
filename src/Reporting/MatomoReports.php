@@ -73,21 +73,59 @@ final class MatomoReports implements ReportClient
             return array_fill(0, count($requests), null);
         }
 
-        $urls = array_map($this->bulkUrl(...), $requests);
+        $together = [];
+        $alone = [];
 
-        $decoded = $this->call([
-            'module' => 'API',
-            'method' => 'API.getBulkRequest',
-            'format' => 'json',
-            'token_auth' => $this->token(),
-            'urls' => $urls,
-        ]);
+        foreach ($requests as $key => $request) {
+            // The caller chooses the method and the report's parameters, never the site or the
+            // envelope: the token usually sees every site of the instance.
+            $method = is_string($request) ? $request : (string) ($request['method'] ?? '');
+            $params = is_string($request) ? [] : array_diff_key($request, ['method' => true, 'module' => true, 'format' => true, 'token_auth' => true, 'idSite' => true]);
+            $query = $this->bulkQuery($method, $params);
 
-        if ($decoded === null) {
-            return array_fill(0, count($requests), null);
+            if ($this->fitsABulkRequest($query)) {
+                $together[$key] = http_build_query($query);
+            } else {
+                $alone[$key] = [$method, $params];
+            }
         }
 
-        return array_map($this->reportOrNull(...), array_values($decoded));
+        $results = [];
+        // Every successful call clears `lastError`, so the first failure of this read is kept here.
+        $failure = null;
+
+        if ($together !== []) {
+            $decoded = $this->call([
+                'module' => 'API',
+                'method' => 'API.getBulkRequest',
+                'format' => 'json',
+                'token_auth' => $this->token(),
+                'urls' => array_values($together),
+            ]);
+
+            if ($decoded === null) {
+                $failure = $this->lastError;
+            } else {
+                $answers = array_values($decoded);
+
+                foreach (array_keys($together) as $index => $key) {
+                    $results[$key] = $this->reportOrNull($answers[$index] ?? null);
+                }
+            }
+        }
+
+        foreach ($alone as $key => [$method, $params]) {
+            $results[$key] = $this->fetch($method, $params);
+
+            if ($results[$key] === null) {
+                $failure ??= $this->lastError;
+            }
+        }
+
+        $this->lastError = $failure;
+
+        // In the order of the requests, and a list whatever keys the caller gave them.
+        return array_map(static fn (int|string $key): ?array => $results[$key] ?? null, array_keys($requests));
     }
 
     /**
@@ -191,34 +229,36 @@ final class MatomoReports implements ReportClient
      */
     private function body(string $method, array $params): array
     {
+        $forced = [
+            'module' => 'API',
+            'method' => $method,
+            'format' => 'json',
+            'idSite' => $this->connection->siteId,
+            'token_auth' => $this->token(),
+        ];
+
+        // The forced values have to stand last: PHP reads a name with a space in front as the same
+        // name, and the last field wins. Taking their names out of the parameters first keeps a
+        // caller's `idSite` from holding the earlier place for them.
         return array_merge(
             [
                 'period' => Config::string('matomo-analytics.reporting.default_period', 'day'),
                 'date' => Config::string('matomo-analytics.reporting.default_date', 'today'),
             ],
-            $params,
-            [
-                'module' => 'API',
-                'method' => $method,
-                'format' => 'json',
-                'idSite' => $this->connection->siteId,
-                'token_auth' => $this->token(),
-            ],
+            array_diff_key($params, $forced),
+            $forced,
         );
     }
 
     /**
-     * @param  string|array<string, scalar>  $request
+     * The query of one sub-request of a bulk request.
+     *
+     * @param  array<string, scalar>  $params
+     * @return array<string, scalar>
      */
-    private function bulkUrl(string|array $request): string
+    private function bulkQuery(string $method, array $params): array
     {
-        // The caller chooses the method and the report's parameters, never the site or the
-        // envelope, the same as `body()` holds for `get()`: the token usually sees every site of
-        // the instance. `module`, `format` and `token_auth` belong to the bulk request itself.
-        $method = is_string($request) ? $request : (string) ($request['method'] ?? '');
-        $params = is_string($request) ? [] : array_diff_key($request, ['method' => true, 'module' => true, 'format' => true, 'token_auth' => true]);
-
-        return http_build_query(array_merge(
+        return array_merge(
             [
                 'method' => $method,
                 'period' => Config::string('matomo-analytics.reporting.default_period', 'day'),
@@ -226,8 +266,32 @@ final class MatomoReports implements ReportClient
                 'idSite' => $this->connection->siteId,
             ],
             $params,
-            ['idSite' => $this->connection->siteId],
-        ));
+        );
+    }
+
+    /**
+     * Matomo 4 URL-decodes a sub-request as a whole before it splits it at "&", drops tabs and
+     * line breaks and cuts each pair at the first "=". A name or a value could so add or replace
+     * a parameter, the site included. A query that could be read otherwise goes out on its own.
+     *
+     * @param  array<array-key, mixed>  $query
+     */
+    private function fitsABulkRequest(array $query): bool
+    {
+        foreach ($query as $name => $value) {
+            // http_build_query() leaves a null out, so nothing of it reaches Matomo.
+            if ($value === null) {
+                continue;
+            }
+
+            if (preg_match('/\A[A-Za-z][A-Za-z0-9_]*\z/', (string) $name) !== 1
+                || ! is_scalar($value)
+                || preg_match('/[&%+\x00-\x1F\x7F]/', (string) $value) === 1) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function request(): PendingRequest

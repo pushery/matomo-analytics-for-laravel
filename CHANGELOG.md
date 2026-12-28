@@ -4,6 +4,24 @@ All notable changes to `pushery/matomo-analytics-for-laravel` are documented her
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.53.0] - 2026-12-28
+
+### 🔧 Changed
+
+- **`bulk()` returns one entry for every query, and an empty list sends nothing.** When Matomo answers fewer queries than the shared request holds, the last of those queries give `null`, where the list was shorter before. A query that goes out on its own, as the first entry under Security describes, also gives `null` when Matomo answers it with an error. The error object stood there before, so code that reads `$actions['result']` has to allow for `null`. `lastError()` names the first failure of the call.
+
+### 🔒 Security
+
+- **A query of `bulk()` can no longer change its site or its method on Matomo 4.** This affected applications on Matomo 4 that pass input from outside, such as a search term, as a parameter of `bulk()`. A query whose value holds `&`, `%`, `+` or a control character, or whose parameter name is anything but a letter followed by letters, digits and `_`, now goes out on its own, as `get()` sends it, and costs a call of its own. `lastError()` names the first failure of the whole call.
+- **A parameter name can no longer change the site of a query sent with `get()` or `query()`, on any version of Matomo.** This affected applications that take the names of the parameters from outside, not only their values. A name given twice, as `idSite` and again with a space in front or as `idSite[]`, replaced the site of the connection. The method, the format and the token could be replaced the same way. The values of the connection always win now.
+- **Every segment of a path that a route holds as a secret is redacted, on the server and in the browser, whatever order the routes are registered in.** That covers a route of parameters alone, such as `{team}/{token}`, and routes that share their first segments, such as `magic/{token}` beside `magic/verify/{token}`. It covers a parameter named by the field of its binding, as in `invites/{invitation:token}`, and a parameter that shares its segment with text, as in `invite-{token}`, `post-{id}/share/{token}` or `{token}.json`. Where the condition of a route lets a listed parameter hold a slash, everything up to the next `?`, `#` or `&` is redacted. Behind a parameter that may hold a slash, as `path` in `docs/{path}/{token}`, there is no telling where the secret starts, so everything is redacted from the first place it can stand: `/docs/a/b/SECRET` reaches Matomo as `/docs/a/REDACTED`. Under a route made of parameters only, a page of another shape, such as `/login` under `{team}/{token}`, now keeps its first segment, so a report can show a path that arrived as `REDACTED` before.
+- **A secret is redacted in its encoded spelling as well, on the server and in the browser.** An address in a value of the query or the fragment, such as `?redirect=%2Freset-password%2F…`, loses its secrets as the page address does, up to three addresses deep. Below that, a name or a value that still holds an encoded `/`, `?` or `#`, or an escape encoded again, is replaced as a whole. A parameter name that holds an address is read alone and together with its value, as in `?%2Freset-password%2F…=`. The text of a route matches percent-encoded too, so `zurücksetzen/{token}` covers `/zur%C3%BCcksetzen/…`, and a name in `query_params` matches in a spelling such as `X%2DAmz%2DSignature`. The user and password in front of a host are replaced: `https://jane@example.com/`, with a password behind the name or without one, reaches Matomo as `https://REDACTED@example.com/`.
+- **A field is redacted by the name Matomo reads it under.** A custom parameter named `download[]` or `c.t`, or `link` with a space in front, counts as `download`, `c_t` or `link` in `privacy.redact.keys` and keeps its name in the payload.
+
+### 📚 Documentation
+
+- **Deleting a site does not delete its visits at once, and the docs say so now.** Matomo removes the site and its settings and deletes the visits with a task it runs once a week. The visits of the newest site stay until a newer one exists. The page on requests under the GDPR and the reporting overview said that `SitesClient::delete()` erases every visit.
+
 ## [0.52.0] - 2026-12-23
 
 ### ⚠️ Breaking
@@ -1983,7 +2001,8 @@ Keep a Changelog's format assumes these definitions; the format was followed and
 half that makes it work was not.
 -->
 
-[Unreleased]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.52.0...HEAD
+[Unreleased]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.53.0...HEAD
+[0.53.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.51.0...v0.52.0
 [0.51.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.50.0...v0.51.0
 [0.50.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.49.0...v0.50.0
