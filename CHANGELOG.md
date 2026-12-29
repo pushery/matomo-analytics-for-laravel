@@ -4,6 +4,13 @@ All notable changes to `pushery/matomo-analytics-for-laravel` are documented her
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and
 the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.53.1] - 2026-12-29
+
+### 🐛 Fixed
+
+- **`SitesClient::update()` no longer empties six settings of the site.** A change of the name or the addresses emptied the excluded IP addresses, query parameters, user agents and referrers and the keyword and category parameters of the site search in Matomo, and reported success. The call now reads the site first and sends these six settings back as they are. Check them in Matomo for every site the package has changed, and enter again what is missing.
+- **Erasure and access requests find a user id with `'`, `"`, `&`, `<` or `>` in Matomo.** Matomo stores such an id HTML-escaped, so `findDataSubjects()`, `forget()`, `export()`, `exportAll()` and `matomo:forget` found none of its visits and reported no error. For a segment that is one `userId==` condition, they now ask for both spellings. Run an earlier erasure of such a person again: it reported zero visits although Matomo may hold some.
+
 ## [0.53.0] - 2026-12-28
 
 ### 🔧 Changed
@@ -2001,7 +2008,8 @@ Keep a Changelog's format assumes these definitions; the format was followed and
 half that makes it work was not.
 -->
 
-[Unreleased]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.53.0...HEAD
+[Unreleased]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.53.1...HEAD
+[0.53.1]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.53.0...v0.53.1
 [0.53.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.51.0...v0.52.0
 [0.51.0]: https://github.com/pushery/matomo-analytics-for-laravel/compare/v0.50.0...v0.51.0

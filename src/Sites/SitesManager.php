@@ -22,6 +22,19 @@ use Throwable;
  */
 final class SitesManager implements SitesClient
 {
+    /**
+     * The lists SitesManager.updateSite empties when a change leaves them out: its parameter, and
+     * the field of SitesManager.getSiteFromId that holds the list.
+     */
+    private const array LISTS = [
+        'searchKeywordParameters' => 'sitesearch_keyword_parameters',
+        'searchCategoryParameters' => 'sitesearch_category_parameters',
+        'excludedIps' => 'excluded_ips',
+        'excludedQueryParameters' => 'excluded_parameters',
+        'excludedUserAgents' => 'excluded_user_agents',
+        'excludedReferrers' => 'excluded_referrers',
+    ];
+
     private ?string $lastError = null;
 
     public function __construct(
@@ -38,8 +51,7 @@ final class SitesManager implements SitesClient
         }
 
         // Matomo answers the new id as {"value": 7}, a number or the string of one.
-        $value = $decoded['value'] ?? null;
-        $id = is_int($value) ? $value : (is_string($value) && ctype_digit($value) ? (int) $value : 0);
+        $id = $this->id($decoded['value'] ?? null);
 
         return $id > 0 ? $id : $this->fail('Matomo sites API answered SitesManager.addSite without the id of a site.');
     }
@@ -56,7 +68,9 @@ final class SitesManager implements SitesClient
             $params['urls'] = $urls;
         }
 
-        return $this->call($params) !== null;
+        $lists = $this->lists($siteId);
+
+        return $lists !== null && $this->call($params + $lists) !== null;
     }
 
     public function delete(int $siteId): bool
@@ -76,6 +90,54 @@ final class SitesManager implements SitesClient
         }
 
         return $siteId;
+    }
+
+    /**
+     * The lists of a site as Matomo holds them now, under the parameters updateSite takes them.
+     * A field Matomo does not name, or names as null, stays out: an older version does not know it.
+     * Null when the answer is not this site or a list in it is no text, so that no change goes out.
+     *
+     * @return array<string, string>|null
+     */
+    private function lists(int $siteId): ?array
+    {
+        $site = $this->call(['method' => 'SitesManager.getSiteFromId', 'idSite' => $siteId]);
+
+        if ($site === null) {
+            return null;
+        }
+
+        if ($this->id($site['idsite'] ?? null) !== $siteId) {
+            return $this->fail("Matomo sites API answered SitesManager.getSiteFromId without site {$siteId}.");
+        }
+
+        $lists = [];
+
+        foreach (self::LISTS as $parameter => $field) {
+            $value = $site[$field] ?? null;
+
+            if ($value === null) {
+                continue;
+            }
+
+            if (! is_string($value)) {
+                return $this->fail("Matomo sites API answered SitesManager.getSiteFromId with {$field} as neither text nor null.");
+            }
+
+            $lists[$parameter] = $value;
+        }
+
+        return $lists;
+    }
+
+    /**
+     * A site id as Matomo answers one, a number or the string of one; 0 for anything else.
+     *
+     * @param  mixed  $value  a field of Matomo's answer, which can be any JSON value
+     */
+    private function id(mixed $value): int
+    {
+        return is_int($value) ? $value : (is_string($value) && ctype_digit($value) ? (int) $value : 0);
     }
 
     /**
