@@ -12,6 +12,8 @@ use MatomoAnalytics\Connection;
 use MatomoAnalytics\Contracts\GdprClient;
 use MatomoAnalytics\Events\DataSubjectForgotten;
 use MatomoAnalytics\Exceptions\ReportRequestException;
+use MatomoAnalytics\Reporting\Segment;
+use MatomoAnalytics\Reporting\SegmentReader;
 use MatomoAnalytics\Support\Config;
 use MatomoAnalytics\Support\Reporter;
 use Throwable;
@@ -51,7 +53,7 @@ final class GdprManager implements GdprClient
         $result = $this->call([
             'method' => 'PrivacyManager.findDataSubjects',
             'idSite' => $site ?? $this->connection->siteId,
-            'segment' => $segment,
+            'segment' => $this->asMatomoStores($segment),
         ]);
 
         if ($result === null) {
@@ -81,6 +83,10 @@ final class GdprManager implements GdprClient
         // Matomo before the lookup below, which then finds and erases it with the rest.
         $local = (new LocalHitPurge)->forget($segment);
 
+        // The application's stores hold a user id as it is, so only Matomo is asked for the
+        // spelling it stores.
+        $asked = $this->asMatomoStores($segment);
+
         // A lookup returns at most LOOKUP_LIMIT visits, so a person with more is erased in
         // rounds: delete what a lookup found, and look again while it came back full. A lookup
         // that returns the visits of the round before made no progress and ends the rounds.
@@ -90,7 +96,7 @@ final class GdprManager implements GdprClient
         $previous = null;
 
         for ($round = 0; $round < self::MAX_ROUNDS; $round++) {
-            $visits = $this->descriptorsFor($segment, $site);
+            $visits = $this->descriptorsFor($asked, $site);
 
             if (! is_array($visits)) {
                 return null;
@@ -140,7 +146,7 @@ final class GdprManager implements GdprClient
      */
     public function export(string $segment, int|string|null $site = null): ?array
     {
-        $visits = $this->descriptorsFor($segment, $site);
+        $visits = $this->descriptorsFor($this->asMatomoStores($segment), $site);
 
         return is_array($visits) ? $this->exportVisits($visits) : null;
     }
@@ -150,6 +156,9 @@ final class GdprManager implements GdprClient
      */
     public function exportAll(string $segment, int|string|null $site = null): ?array
     {
+        // Rewritten before a date condition joins the segment, which makes it more than one.
+        $segment = $this->asMatomoStores($segment);
+
         // Each range is half open, from the first day it holds to the first day it does not, and
         // either end may be open. The whole segment is the range open at both ends.
         /** @var list<array{0: int|null, 1: int|null}> $ranges */
@@ -235,6 +244,41 @@ final class GdprManager implements GdprClient
     public function lastError(): ?string
     {
         return $this->lastError;
+    }
+
+    /**
+     * The segment Matomo is asked for. Matomo stores a user id HTML-escaped, `o'brien` as
+     * `o&#039;brien`, and compares the value of a segment as it is given. So a segment that is one
+     * `userId==` condition asks for both spellings where they differ. Every other segment is
+     * returned unchanged, and so is the result of this method when it is passed in again.
+     */
+    private function asMatomoStores(string $segment): string
+    {
+        $groups = SegmentReader::read($segment) ?? [];
+
+        if (count($groups) !== 1 || count($groups[0]) !== 1) {
+            return $segment;
+        }
+
+        ['dimension' => $dimension, 'operator' => $operator, 'value' => $value] = $groups[0][0];
+
+        if ($dimension !== 'userId' || $operator !== '==') {
+            return $segment;
+        }
+
+        // The two steps of Matomo's `Common::sanitizeString()`. A value that is no UTF-8 comes
+        // back empty, and an empty value asks for every visit without a user id.
+        $stored = htmlspecialchars(html_entity_decode($value, ENT_QUOTES, 'UTF-8'), ENT_QUOTES, 'UTF-8');
+
+        if ($stored === '' || $stored === $value) {
+            return $segment;
+        }
+
+        $either = Segment::where('userId', '==', $value)->orWhere('userId', '==', $stored)->definition();
+
+        // Matomo reads a definition up to a length limit, past anything two spellings of an id it
+        // keeps can fill. Cut there, the second condition would name a shorter id, or none.
+        return (SegmentReader::read($either)[0][1]['value'] ?? null) === $stored ? $either : $segment;
     }
 
     /**

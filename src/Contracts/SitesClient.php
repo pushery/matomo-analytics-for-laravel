@@ -28,6 +28,12 @@ interface SitesClient
      * Give a site another name or other addresses, and leave a part given as null as it is. True
      * when Matomo confirmed the change.
      *
+     * Matomo empties the excluded IP addresses, query parameters, user agents and referrers and the
+     * keyword and category parameters of the site search when a change leaves them out. The call
+     * therefore reads the site first and sends these lists back as they are, and changes nothing when
+     * it cannot read them. A change somebody makes to one of these lists in Matomo between the two
+     * requests is lost.
+     *
      * @param  list<string>|null  $urls  replaces every address the site had
      *
      * @throws InvalidArgumentException for an id below 1
@@ -35,7 +41,11 @@ interface SitesClient
     public function update(int $siteId, ?string $name = null, ?array $urls = null): bool;
 
     /**
-     * Delete a site and every visit Matomo recorded for it. True when Matomo confirmed it.
+     * Delete a site. True when Matomo confirmed it.
+     *
+     * Matomo removes the site and its configuration at once. The visits and archives of the site are
+     * deleted by a weekly task, where the scheduled tasks of Matomo run. The visits of the newest
+     * site stay until a newer one exists.
      *
      * @throws InvalidArgumentException for an id below 1
      */
